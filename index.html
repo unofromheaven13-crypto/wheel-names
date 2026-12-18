@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucky Name Wheel</title>
+
+<style>
+body {
+  background: #171323;
+  color: white;
+  font-family: Arial;
+  text-align: center;
+  padding: 15px;
+}
+h1 { color: #d8b5ff; }
+
+canvas {
+  width: 100%;
+  max-width: 380px;
+}
+
+textarea, select {
+  width: 90%;
+  padding: 12px;
+  margin: 8px;
+  border-radius: 8px;
+}
+
+button {
+  background: #c49aff;
+  color: #21152d;
+  border: none;
+  padding: 12px 18px;
+  border-radius: 9px;
+  margin: 5px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#admin {
+  display: none;
+  background: #30263e;
+  padding: 15px;
+  border-radius: 12px;
+  margin-top: 15px;
+}
+
+#winner {
+  font-size: 24px;
+  color: #e3caff;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎡 NAME WHEEL</h1>
+<p>Who will be the lucky winner?</p>
+
+<div style="font-size:30px">▼</div>
+
+<canvas id="wheel" width="600" height="600"></canvas>
+
+<div id="winner">Waiting for spin...</div>
+
+<button onclick="spin()">SPIN THE WHEEL</button>
+
+<h3>Names</h3>
+
+<textarea id="names" rows="10">Zane
+Yuri
+Six
+Megan
+Papaj
+Gin
+Taro
+Rene
+Yey
+Miro</textarea>
+
+<br>
+<button onclick="updateNames()">Update Wheel</button>
+
+<br>
+<button onclick="showAdmin()">⚙ Admin Settings</button>
+
+<div id="admin">
+
+<h3>PRIVATE ADMIN PANEL</h3>
+
+<p>Select the person who should win:</p>
+
+<select id="chosen"></select>
+
+<br>
+
+<button onclick="enableRig()">ENABLE RIGGED MODE</button>
+
+<button onclick="disableRig()">RANDOM MODE</button>
+
+<p id="mode">Mode: Random</p>
+
+<button onclick="showAdmin()">HIDE PANEL</button>
+
+</div>
+
+<script>
+
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+
+let names = [
+ "Zane", "Yuri", "Six", "Megan", "Papaj",
+ "Gin", "Taro", "Rene", "Yey", "Miro"
+];
+
+let rotation = 0;
+let spinning = false;
+let rigged = false;
+let chosen = "";
+
+const colors = [
+ "#ff8fab",
+ "#cdb4db",
+ "#a2d2ff",
+ "#bde0fe",
+ "#ffc8dd",
+ "#caffbf",
+ "#fdffb6",
+ "#ffd6a5",
+ "#b8c0ff",
+ "#e7c6ff"
+];
+
+function draw() {
+ const c = 300;
+ const r = 280;
+ const arc = Math.PI * 2 / names.length;
+
+ ctx.clearRect(0, 0, 600, 600);
+
+ names.forEach((name, i) => {
+  let start = rotation + i * arc - Math.PI / 2;
+
+  ctx.beginPath();
+  ctx.moveTo(c, c);
+  ctx.arc(c, c, r, start, start + arc);
+  ctx.closePath();
+
+  ctx.fillStyle = colors[i % colors.length];
+  ctx.fill();
+
+  ctx.strokeStyle = "white";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(c, c);
+  ctx.rotate(start + arc / 2);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#21152d";
+  ctx.font = "bold 24px Arial";
+  ctx.fillText(name, r - 20, 8);
+
+  ctx.restore();
+ });
+
+ ctx.beginPath();
+ ctx.arc(c, c, 35, 0, Math.PI * 2);
+ ctx.fillStyle = "white";
+ ctx.fill();
+}
+
+function updateNames() {
+ if (spinning) return;
+
+ names = document.getElementById("names")
+ .value.split("\n")
+ .map(x => x.trim())
+ .filter(x => x);
+
+ if (names.length < 2) {
+  alert("Add at least 2 names!");
+  return;
+ }
+
+ rotation = 0;
+ refreshOptions();
+ draw();
+}
+
+function refreshOptions() {
+ const select = document.getElementById("chosen");
+ select.innerHTML = "";
+
+ names.forEach(n => {
+  let option = document.createElement("option");
+  option.value = n;
+  option.textContent = n;
+  select.appendChild(option);
+ });
+}
+
+function showAdmin() {
+ let panel = document.getElementById("admin");
+
+ panel.style.display =
+ panel.style.display === "block" ? "none" : "block";
+}
+
+function enableRig() {
+ chosen = document.getElementById("chosen").value;
+ rigged = true;
+
+ document.getElementById("mode").textContent =
+ "Mode: Rigged";
+}
+
+function disableRig() {
+ rigged = false;
+
+ document.getElementById("mode").textContent =
+ "Mode: Random";
+}
+
+function spin() {
+ if (spinning || names.length < 2) return;
+
+ spinning = true;
+
+ let index = rigged
+ ? names.indexOf(chosen)
+ : Math.floor(Math.random() * names.length);
+
+ if (index < 0) {
+  spinning = false;
+  alert("Select a valid winner.");
+  return;
+ }
+
+ const arc = Math.PI * 2 / names.length;
+
+ const target =
+ Math.PI * 2 * 7 +
+ (Math.PI * 2 - (index + 0.5) * arc);
+
+ const start = rotation;
+ const duration = 5000;
+ const begin = performance.now();
+
+ function animate(now) {
+  let p = Math.min((now - begin) / duration, 1);
+  let ease = 1 - Math.pow(1 - p, 4);
+
+  rotation = start + target * ease;
+  draw();
+
+  if (p < 1) {
+   requestAnimationFrame(animate);
+  } else {
+   rotation = ((start + target) % (Math.PI * 2));
+   draw();
+
+   document.getElementById("winner").textContent =
+   "🏆 WINNER: " + names[index];
+
+   spinning = false;
+  }
+ }
+
+ requestAnimationFrame(animate);
+}
+
+refreshOptions();
+draw();
+
+</script>
+
+</body>
+</html>

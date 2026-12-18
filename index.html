@@ -1,280 +1,337 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lucky Name Wheel</title>
 
 <style>
+* {
+  box-sizing: border-box;
+}
+
 body {
   background: #171323;
   color: white;
-  font-family: Arial;
+  font-family: Arial, sans-serif;
   text-align: center;
   padding: 15px;
 }
-h1 { color: #d8b5ff; }
+
+h1 {
+  color: #d8b5ff;
+}
+
+.container {
+  max-width: 450px;
+  margin: auto;
+}
 
 canvas {
   width: 100%;
   max-width: 380px;
 }
 
-textarea, select {
-  width: 90%;
-  padding: 12px;
-  margin: 8px;
-  border-radius: 8px;
-}
-
 button {
   background: #c49aff;
   color: #21152d;
   border: none;
-  padding: 12px 18px;
-  border-radius: 9px;
-  margin: 5px;
+  padding: 13px 20px;
+  border-radius: 10px;
+  margin: 6px;
   font-weight: bold;
   cursor: pointer;
 }
 
-#admin {
-  display: none;
-  background: #30263e;
-  padding: 15px;
-  border-radius: 12px;
-  margin-top: 15px;
+#spin {
+  font-size: 19px;
+  padding: 16px 35px;
 }
 
 #winner {
-  font-size: 24px;
-  color: #e3caff;
+  font-size: 25px;
   font-weight: bold;
+  color: #e3caff;
+  margin: 20px;
+}
+
+.panel {
+  background: #30263e;
+  border-radius: 12px;
+  padding: 15px;
+  margin-top: 15px;
+}
+
+ul {
+  text-align: left;
+  line-height: 2;
+}
+
+#admin {
+  display: none;
+}
+
+.small {
+  background: #514363;
+  color: white;
 }
 </style>
 </head>
 
 <body>
 
-<h1>🎡 NAME WHEEL</h1>
-<p>Who will be the lucky winner?</p>
+<div class="container">
 
-<div style="font-size:30px">▼</div>
+<h1>🎡 NAME WHEEL</h1>
+<p>Who will be the next lucky person?</p>
+
+<div style="font-size:32px">▼</div>
 
 <canvas id="wheel" width="600" height="600"></canvas>
 
-<div id="winner">Waiting for spin...</div>
+<div id="winner">READY TO SPIN!</div>
 
-<button onclick="spin()">SPIN THE WHEEL</button>
+<button id="spin" onclick="spin()">SPIN THE WHEEL</button>
 
-<h3>Names</h3>
+<div class="panel">
+<h3>Remaining Names</h3>
+<div id="remaining"></div>
+</div>
 
-<textarea id="names" rows="10">Zane
-Yuri
-Six
-Megan
-Papaj
-Gin
-Taro
-Rene
-Yey
-Miro</textarea>
+<div class="panel">
+<h3>Picking History</h3>
+<ol id="history"></ol>
+</div>
 
-<br>
-<button onclick="updateNames()">Update Wheel</button>
+<button class="small" onclick="toggleAdmin()">
+⚙ Admin Settings
+</button>
 
-<br>
-<button onclick="showAdmin()">⚙ Admin Settings</button>
-
-<div id="admin">
-
-<h3>PRIVATE ADMIN PANEL</h3>
-
-<p>Select the person who should win:</p>
-
-<select id="chosen"></select>
-
-<br>
-
-<button onclick="enableRig()">ENABLE RIGGED MODE</button>
-
-<button onclick="disableRig()">RANDOM MODE</button>
-
-<p id="mode">Mode: Random</p>
-
-<button onclick="showAdmin()">HIDE PANEL</button>
+<div id="admin" class="panel">
+<h3>Admin Panel</h3>
+<p>Reset the wheel to start again.</p>
+<button onclick="resetWheel()">RESET WHEEL</button>
+<button class="small" onclick="toggleAdmin()">HIDE PANEL</button>
+</div>
 
 </div>
 
 <script>
 
+const originalNames = [
+  "Zane",
+  "Yuri",
+  "Six",
+  "Megan",
+  "Papaj",
+  "Gin",
+  "Taro",
+  "Rene",
+  "Yey",
+  "Miro"
+];
+
+// PREDETERMINED PICKING ORDER
+const secretOrder = [
+  "Zane",
+  "Yuri",
+  "Six",
+  "Megan",
+  "Papaj",
+  "Gin",
+  "Taro",
+  "Rene",
+  "Yey",
+  "Miro"
+];
+
+let names = [...originalNames];
+let history = [];
+let rotation = 0;
+let spinning = false;
+
 const canvas = document.getElementById("wheel");
 const ctx = canvas.getContext("2d");
 
-let names = [
- "Zane", "Yuri", "Six", "Megan", "Papaj",
- "Gin", "Taro", "Rene", "Yey", "Miro"
-];
-
-let rotation = 0;
-let spinning = false;
-let rigged = false;
-let chosen = "";
-
 const colors = [
- "#ff8fab",
- "#cdb4db",
- "#a2d2ff",
- "#bde0fe",
- "#ffc8dd",
- "#caffbf",
- "#fdffb6",
- "#ffd6a5",
- "#b8c0ff",
- "#e7c6ff"
+  "#ff8fab",
+  "#cdb4db",
+  "#a2d2ff",
+  "#bde0fe",
+  "#ffc8dd",
+  "#caffbf",
+  "#fdffb6",
+  "#ffd6a5",
+  "#b8c0ff",
+  "#e7c6ff"
 ];
 
-function draw() {
- const c = 300;
- const r = 280;
- const arc = Math.PI * 2 / names.length;
+function drawWheel() {
 
- ctx.clearRect(0, 0, 600, 600);
+  const c = 300;
+  const r = 280;
 
- names.forEach((name, i) => {
-  let start = rotation + i * arc - Math.PI / 2;
+  ctx.clearRect(0, 0, 600, 600);
+
+  if (names.length === 0) {
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#30263e";
+    ctx.fill();
+
+    ctx.fillStyle = "white";
+    ctx.font = "bold 30px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("ALL DONE!", c, c);
+    return;
+  }
+
+  const arc = Math.PI * 2 / names.length;
+
+  names.forEach((name, i) => {
+
+    const start = rotation + i * arc - Math.PI / 2;
+
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, r, start, start + arc);
+    ctx.closePath();
+
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fill();
+
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate(start + arc / 2);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#21152d";
+    ctx.font = "bold 24px Arial";
+    ctx.fillText(name, r - 20, 8);
+
+    ctx.restore();
+  });
 
   ctx.beginPath();
-  ctx.moveTo(c, c);
-  ctx.arc(c, c, r, start, start + arc);
-  ctx.closePath();
-
-  ctx.fillStyle = colors[i % colors.length];
+  ctx.arc(c, c, 35, 0, Math.PI * 2);
+  ctx.fillStyle = "white";
   ctx.fill();
-
-  ctx.strokeStyle = "white";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.save();
-  ctx.translate(c, c);
-  ctx.rotate(start + arc / 2);
-
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#21152d";
-  ctx.font = "bold 24px Arial";
-  ctx.fillText(name, r - 20, 8);
-
-  ctx.restore();
- });
-
- ctx.beginPath();
- ctx.arc(c, c, 35, 0, Math.PI * 2);
- ctx.fillStyle = "white";
- ctx.fill();
 }
 
-function updateNames() {
- if (spinning) return;
+function updateDisplay() {
 
- names = document.getElementById("names")
- .value.split("\n")
- .map(x => x.trim())
- .filter(x => x);
+  document.getElementById("remaining").innerHTML =
+    names.length
+    ? names.map(n => "• " + n).join("<br>")
+    : "No names remaining!";
 
- if (names.length < 2) {
-  alert("Add at least 2 names!");
-  return;
- }
-
- rotation = 0;
- refreshOptions();
- draw();
-}
-
-function refreshOptions() {
- const select = document.getElementById("chosen");
- select.innerHTML = "";
-
- names.forEach(n => {
-  let option = document.createElement("option");
-  option.value = n;
-  option.textContent = n;
-  select.appendChild(option);
- });
-}
-
-function showAdmin() {
- let panel = document.getElementById("admin");
-
- panel.style.display =
- panel.style.display === "block" ? "none" : "block";
-}
-
-function enableRig() {
- chosen = document.getElementById("chosen").value;
- rigged = true;
-
- document.getElementById("mode").textContent =
- "Mode: Rigged";
-}
-
-function disableRig() {
- rigged = false;
-
- document.getElementById("mode").textContent =
- "Mode: Random";
+  document.getElementById("history").innerHTML =
+    history.map(n => "<li>" + n + "</li>").join("");
 }
 
 function spin() {
- if (spinning || names.length < 2) return;
 
- spinning = true;
+  if (spinning || names.length === 0) return;
 
- let index = rigged
- ? names.indexOf(chosen)
- : Math.floor(Math.random() * names.length);
+  spinning = true;
 
- if (index < 0) {
-  spinning = false;
-  alert("Select a valid winner.");
-  return;
- }
+  const nextWinner = secretOrder[history.length];
+  const index = names.indexOf(nextWinner);
 
- const arc = Math.PI * 2 / names.length;
-
- const target =
- Math.PI * 2 * 7 +
- (Math.PI * 2 - (index + 0.5) * arc);
-
- const start = rotation;
- const duration = 5000;
- const begin = performance.now();
-
- function animate(now) {
-  let p = Math.min((now - begin) / duration, 1);
-  let ease = 1 - Math.pow(1 - p, 4);
-
-  rotation = start + target * ease;
-  draw();
-
-  if (p < 1) {
-   requestAnimationFrame(animate);
-  } else {
-   rotation = ((start + target) % (Math.PI * 2));
-   draw();
-
-   document.getElementById("winner").textContent =
-   "🏆 WINNER: " + names[index];
-
-   spinning = false;
+  if (index === -1) {
+    spinning = false;
+    return;
   }
- }
 
- requestAnimationFrame(animate);
+  const arc = Math.PI * 2 / names.length;
+
+  const target =
+    Math.PI * 2 * 7 -
+    (index + 0.5) * arc;
+
+  const start = rotation;
+  const duration = 5000;
+  const begin = performance.now();
+
+  function animate(now) {
+
+    const progress = Math.min(
+      (now - begin) / duration, 1
+    );
+
+    const ease = 1 - Math.pow(1 - progress, 4);
+
+    rotation = start + target * ease;
+
+    drawWheel();
+
+    if (progress < 1) {
+
+      requestAnimationFrame(animate);
+
+    } else {
+
+      rotation = (
+        (start + target) % (Math.PI * 2)
+        + Math.PI * 2
+      ) % (Math.PI * 2);
+
+      history.push(nextWinner);
+
+      names = names.filter(
+        name => name !== nextWinner
+      );
+
+      rotation = 0;
+
+      drawWheel();
+      updateDisplay();
+
+      document.getElementById("winner").textContent =
+        "🏆 PICKED: " + nextWinner;
+
+      if (names.length === 0) {
+        document.getElementById("winner").textContent =
+          "🏆 EVERYONE HAS BEEN PICKED!";
+      }
+
+      spinning = false;
+    }
+  }
+
+  requestAnimationFrame(animate);
 }
 
-refreshOptions();
-draw();
+function toggleAdmin() {
+
+  const panel = document.getElementById("admin");
+
+  panel.style.display =
+    panel.style.display === "block"
+    ? "none" : "block";
+}
+
+function resetWheel() {
+
+  if (spinning) return;
+
+  names = [...originalNames];
+  history = [];
+  rotation = 0;
+
+  document.getElementById("winner").textContent =
+    "READY TO SPIN!";
+
+  drawWheel();
+  updateDisplay();
+}
+
+drawWheel();
+updateDisplay();
 
 </script>
 
